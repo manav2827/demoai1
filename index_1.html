@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Investment Research Agent</title>
+  <style>
+    /* ── Reset & base ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #21262d;
+      --border:    #30363d;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --accent:    #58a6ff;
+      --green:     #3fb950;
+      --red:       #f85149;
+      --yellow:    #d29922;
+      --radius:    12px;
+      --font:      'Inter', system-ui, sans-serif;
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
+
+    /* ── Layout ─────────────────────────────────────────────────────────── */
+    .app { display: flex; height: 100vh; overflow: hidden; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 300px; min-width: 300px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 20px 16px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sidebar-header h1 {
+      font-size: 15px; font-weight: 600; color: var(--accent);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .sidebar-header p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .stats-row {
+      display: flex; gap: 8px; padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-box {
+      flex: 1; background: var(--surface2); border-radius: 8px;
+      padding: 8px; text-align: center;
+    }
+    .stat-box .val { font-size: 18px; font-weight: 700; }
+    .stat-box .lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    .history-title {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .8px;
+      padding: 12px 16px 6px;
+    }
+
+    .history-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
+    .history-list::-webkit-scrollbar { width: 4px; }
+    .history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .hist-item {
+      padding: 10px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      display: flex; align-items: center; gap: 10px;
+      transition: background .15s;
+    }
+    .hist-item:hover { background: var(--surface2); }
+    .hist-item.active { background: var(--surface2); outline: 1px solid var(--border); }
+
+    .hist-badge {
+      font-size: 10px; font-weight: 700; padding: 2px 6px;
+      border-radius: 4px; flex-shrink: 0;
+    }
+    .badge-invest { background: rgba(63,185,80,.2); color: var(--green); }
+    .badge-pass   { background: rgba(248,81,73,.2);  color: var(--red); }
+
+    .hist-info { flex: 1; min-width: 0; }
+    .hist-info .name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hist-info .date { font-size: 11px; color: var(--muted); }
+
+    .hist-score { font-size: 13px; font-weight: 700; color: var(--muted); flex-shrink: 0; }
+
+    /* ── Main panel ─────────────────────────────────────────────────────── */
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Top bar */
+    .topbar {
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--surface);
+    }
+    .topbar-title { font-size: 14px; font-weight: 600; color: var(--muted); }
+
+    /* Chat/content area */
+    .content { flex: 1; overflow-y: auto; padding: 24px; }
+    .content::-webkit-scrollbar { width: 4px; }
+    .content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Welcome screen */
+    .welcome {
+      max-width: 540px; margin: 60px auto; text-align: center;
+    }
+    .welcome .icon { font-size: 48px; margin-bottom: 16px; }
+    .welcome h2 { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+    .welcome p { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+    .example-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip {
+      padding: 7px 14px; border-radius: 20px;
+      border: 1px solid var(--border);
+      font-size: 13px; cursor: pointer;
+      background: var(--surface2); color: var(--text);
+      transition: border-color .15s, background .15s;
+    }
+    .chip:hover { border-color: var(--accent); background: rgba(88,166,255,.08); }
+
+    /* Loading state */
+    .loading-card {
+      max-width: 680px; margin: 40px auto;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 32px; text-align: center;
+    }
+    .spinner {
+      width: 40px; height: 40px; border: 3px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 1s linear infinite; margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-steps { text-align: left; margin-top: 20px; }
+    .step {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13px; color: var(--muted); padding: 6px 0;
+    }
+    .step.done { color: var(--green); }
+    .step.active { color: var(--text); }
+    .step-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex-shrink: 0; }
+    .step.done .step-dot { background: var(--green); }
+    .step.active .step-dot { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+    @keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:.3; } }
+
+    /* Report card */
+    .report { max-width: 720px; margin: 0 auto; }
+
+    .report-header {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px 28px; margin-bottom: 16px;
+    }
+    .report-company { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+    .report-verdict-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+
+    .verdict-badge {
+      font-size: 14px; font-weight: 700; padding: 5px 16px; border-radius: 6px;
+    }
+    .verdict-invest { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid rgba(63,185,80,.3); }
+    .verdict-pass   { background: rgba(248,81,73,.15);  color: var(--red);   border: 1px solid rgba(248,81,73,.3); }
+
+    .score-ring {
+      position: relative; width: 56px; height: 56px; flex-shrink: 0;
+    }
+    .score-ring svg { transform: rotate(-90deg); }
+    .score-ring .ring-bg  { fill: none; stroke: var(--border); stroke-width: 5; }
+    .score-ring .ring-val { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset .8s ease; }
+    .score-ring .label {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; line-height: 1;
+    }
+    .score-ring .label span { font-size: 8px; color: var(--muted); }
+
+    .report-summary { font-size: 14px; color: var(--muted); line-height: 1.7; }
+
+    /* Grid sections */
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px 20px;
+    }
+    .card h3 {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .8px; margin-bottom: 10px;
+    }
+    .card p { font-size: 13px; line-height: 1.65; color: var(--text); }
+
+    .pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .pros-card { border-color: rgba(63,185,80,.3); }
+    .cons-card { border-color: rgba(248,81,73,.3); }
+    .pros-card h3 { color: var(--green); }
+    .cons-card h3 { color: var(--red); }
+    .list-item { display: flex; gap: 8px; margin-bottom: 6px; font-size: 13px; line-height: 1.5; }
+    .list-item::before { content: '•'; flex-shrink: 0; margin-top: 1px; }
+    .pros-card .list-item::before { color: var(--green); }
+    .cons-card .list-item::before { color: var(--red); }
+
+    .reasoning-card { margin-bottom: 20px; border-color: rgba(88,166,255,.2); }
+    .reasoning-card h3 { color: var(--accent); }
+
+    /* Input area */
+    .input-area {
+      padding: 16px 24px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .input-row {
+      display: flex; gap: 10px; max-width: 720px; margin: 0 auto;
+    }
+    .input-row input {
+      flex: 1; background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 16px;
+      color: var(--text); font-size: 14px; outline: none;
+      transition: border-color .2s;
+    }
+    .input-row input:focus { border-color: var(--accent); }
+    .input-row input::placeholder { color: var(--muted); }
+
+    .btn-analyse {
+      padding: 12px 22px; border-radius: 10px; border: none;
+      background: var(--accent); color: #0d1117;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      transition: opacity .2s;
+      white-space: nowrap;
+    }
+    .btn-analyse:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-analyse:hover:not(:disabled) { opacity: .88; }
+
+    .hint { font-size: 11px; color: var(--muted); text-align: center; margin-top: 8px; }
+
+    /* Error */
+    .error-card {
+      max-width: 540px; margin: 40px auto;
+      background: rgba(248,81,73,.1); border: 1px solid rgba(248,81,73,.3);
+      border-radius: var(--radius); padding: 20px 24px;
+    }
+    .error-card h3 { color: var(--red); margin-bottom: 8px; }
+    .error-card p { font-size: 13px; color: var(--muted); }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .grid2, .pros-cons { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Sidebar ──────────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>📈 AI Research Agent</h1>
+      <p>GPT-4 powered investment analysis</p>
+    </div>
+
+    <div class="stats-row" id="statsRow">
+      <div class="stat-box"><div class="val" id="statTotal">—</div><div class="lbl">Researched</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--green)" id="statInvest">—</div><div class="lbl">Invest</div></div>
+      <div class="stat-box"><div class="val" style="color:var(--red)"   id="statPass">—</div><div class="lbl">Pass</div></div>
+    </div>
+
+    <div class="history-title">Recent Analyses</div>
+    <div class="history-list" id="historyList">
+      <div style="padding:12px;font-size:12px;color:var(--muted)">No history yet.</div>
+    </div>
+  </aside>
+
+  <!-- ── Main ─────────────────────────────────────────────────────────────── -->
+  <div class="main">
+    <div class="topbar">
+      <span class="topbar-title">Investment Research Agent</span>
+      <span style="font-size:12px;color:var(--muted)" id="statusLabel">Ready</span>
+    </div>
+
+    <div class="content" id="content">
+      <!-- Welcome screen -->
+      <div class="welcome" id="welcomeScreen">
+        <div class="icon">🔍</div>
+        <h2>Research any company</h2>
+        <p>Enter a company name below. The AI agent will search the web, analyse financials, competitive position, and risks — then give you an <strong>INVEST</strong> or <strong>PASS</strong> verdict.</p>
+        <div class="example-chips">
+          <span class="chip" onclick="fillAndSubmit('Apple')">Apple</span>
+          <span class="chip" onclick="fillAndSubmit('Tesla')">Tesla</span>
+          <span class="chip" onclick="fillAndSubmit('Zomato')">Zomato</span>
+          <span class="chip" onclick="fillAndSubmit('Reliance Industries')">Reliance Industries</span>
+          <span class="chip" onclick="fillAndSubmit('Nvidia')">Nvidia</span>
+          <span class="chip" onclick="fillAndSubmit('Paytm')">Paytm</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-row">
+        <input type="text" id="companyInput" placeholder="e.g. Infosys, Tesla, Zomato…" autocomplete="off" />
+        <button class="btn-analyse" id="analyseBtn" onclick="startResearch()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Analyse
+        </button>
+      </div>
+      <div class="hint">Powered by GPT-4 · Results saved to history</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── Config ─────────────────────────────────────────────────────────────────
+  // Change this to your deployed Railway URL after deployment
+  const API_BASE = window.location.hostname === 'localhost'
+    ? 'http://localhost:8000'
+    : 'https://YOUR-RAILWAY-APP.up.railway.app';   // ← update after deploy
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let busy = false;
+
+  // ── Boot ───────────────────────────────────────────────────────────────────
+  document.addEventListener('DOMContentLoaded', () => {
+    loadHistory();
+    loadStats();
+    document.getElementById('companyInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') startResearch();
+    });
+  });
+
+  function fillAndSubmit(name) {
+    document.getElementById('companyInput').value = name;
+    startResearch();
+  }
+
+  // ── Research flow ──────────────────────────────────────────────────────────
+  async function startResearch() {
+    if (busy) return;
+    const company = document.getElementById('companyInput').value.trim();
+    if (!company) return;
+
+    busy = true;
+    setStatus('Researching…');
+    document.getElementById('analyseBtn').disabled = true;
+
+    showLoading(company);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/research`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Server error');
+      }
+
+      const report = await res.json();
+      showReport(report);
+      loadHistory();
+      loadStats();
+      document.getElementById('companyInput').value = '';
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      busy = false;
+      document.getElementById('analyseBtn').disabled = false;
+      setStatus('Ready');
+    }
+  }
+
+  // ── Loading screen ─────────────────────────────────────────────────────────
+  function showLoading(company) {
+    const steps = [
+      'Searching web for company overview…',
+      'Fetching financial data…',
+      'Analysing competitive position…',
+      'Assessing risks & growth drivers…',
+      'GPT-4 writing investment verdict…',
+    ];
+    let current = 0;
+    const content = document.getElementById('content');
+    content.innerHTML = `
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <div style="font-size:16px;font-weight:600">Analysing ${escHtml(company)}</div>
+        <div style="font-size:13px;color:var(--muted);margin-top:6px">This takes 15–30 seconds</div>
+        <div class="loading-steps" id="loadingSteps">
+          ${steps.map((s, i) => `
+            <div class="step ${i === 0 ? 'active' : ''}" id="step${i}">
+              <div class="step-dot"></div>${s}
+            </div>`).join('')}
+        </div>
+      </div>`;
+
+    const timer = setInterval(() => {
+      const el = document.getElementById(`step${current}`);
+      if (el) el.classList.replace('active', 'done');
+      current++;
+      if (current < steps.length) {
+        const next = document.getElementById(`step${current}`);
+        if (next) next.classList.add('active');
+      } else {
+        clearInterval(timer);
+      }
+    }, 4500);
+  }
+
+  // ── Report display ─────────────────────────────────────────────────────────
+  function showReport(r) {
+    const isInvest = r.verdict === 'INVEST';
+    const score = r.score || 0;
+    const circumference = 2 * Math.PI * 22;
+    const offset = circumference - (score / 100) * circumference;
+    const ringColor = score >= 70 ? 'var(--green)' : score >= 50 ? 'var(--yellow)' : 'var(--red)';
+
+    const pros = (r.pros || []).map(p => `<div class="list-item">${escHtml(p)}</div>`).join('');
+    const cons = (r.cons || []).map(c => `<div class="list-item">${escHtml(c)}</div>`).join('');
+
+    document.getElementById('content').innerHTML = `
+      <div class="report">
+        <div class="report-header">
+          <div class="report-company">${escHtml(r.company)}</div>
+          <div class="report-verdict-row">
+            <div class="score-ring">
+              <svg width="56" height="56" viewBox="0 0 56 56">
+                <circle class="ring-bg"  cx="28" cy="28" r="22"/>
+                <circle class="ring-val" cx="28" cy="28" r="22"
+                  stroke="${ringColor}"
+                  stroke-dasharray="${circumference}"
+                  stroke-dashoffset="${offset}"/>
+              </svg>
+              <div class="label">${score}<span>/100</span></div>
+            </div>
+            <span class="verdict-badge ${isInvest ? 'verdict-invest' : 'verdict-pass'}">
+              ${isInvest ? '✅ INVEST' : '❌ PASS'}
+            </span>
+          </div>
+          <p class="report-summary">${escHtml(r.summary || '')}</p>
+        </div>
+
+        <div class="grid2">
+          <div class="card">
+            <h3>🏢 Business Overview</h3>
+            <p>${escHtml(r.business_overview || '—')}</p>
+          </div>
+          <div class="card">
+            <h3>💰 Financials</h3>
+            <p>${escHtml(r.financials || '—')}</p>
+          </div>
+          <div class="card">
+            <h3>⚔️ Competitive Position</h3>
+            <p>${escHtml(r.competitive_position || '—')}</p>
+          </div>
+          <div class="card">
+            <h3>🚀 Growth Drivers</h3>
+            <p>${escHtml(r.growth_drivers || '—')}</p>
+          </div>
+        </div>
+
+        <div class="pros-cons">
+          <div class="card pros-card">
+            <h3>Strengths</h3>
+            ${pros || '<p style="color:var(--muted)">—</p>'}
+          </div>
+          <div class="card cons-card">
+            <h3>Weaknesses / Risks</h3>
+            ${cons || '<p style="color:var(--muted)">—</p>'}
+          </div>
+        </div>
+
+        <div class="card reasoning-card">
+          <h3>📋 Verdict Reasoning</h3>
+          <p>${escHtml(r.verdict_reasoning || r.risks || '—')}</p>
+        </div>
+
+        <div style="text-align:right;margin-bottom:40px">
+          <button onclick="showWelcome()" style="background:none;border:1px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px">
+            ← Research another company
+          </button>
+        </div>
+      </div>`;
+  }
+
+  // ── Error display ──────────────────────────────────────────────────────────
+  function showError(msg) {
+    document.getElementById('content').innerHTML = `
+      <div class="error-card">
+        <h3>⚠️ Analysis Failed</h3>
+        <p>${escHtml(msg)}</p>
+        <p style="margin-top:10px">Check that your API keys are set and the backend is running.</p>
+      </div>`;
+  }
+
+  function showWelcome() {
+    document.getElementById('content').innerHTML = `
+      <div class="welcome" id="welcomeScreen">
+        <div class="icon">🔍</div>
+        <h2>Research any company</h2>
+        <p>Enter a company name below and get an AI-powered <strong>INVEST</strong> or <strong>PASS</strong> verdict.</p>
+        <div class="example-chips">
+          <span class="chip" onclick="fillAndSubmit('Apple')">Apple</span>
+          <span class="chip" onclick="fillAndSubmit('Tesla')">Tesla</span>
+          <span class="chip" onclick="fillAndSubmit('Zomato')">Zomato</span>
+          <span class="chip" onclick="fillAndSubmit('Reliance Industries')">Reliance Industries</span>
+          <span class="chip" onclick="fillAndSubmit('Nvidia')">Nvidia</span>
+          <span class="chip" onclick="fillAndSubmit('Paytm')">Paytm</span>
+        </div>
+      </div>`;
+  }
+
+  // ── History ────────────────────────────────────────────────────────────────
+  async function loadHistory() {
+    try {
+      const res = await fetch(`${API_BASE}/api/history`);
+      const rows = await res.json();
+      const list = document.getElementById('historyList');
+      if (!rows.length) {
+        list.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--muted)">No history yet.</div>';
+        return;
+      }
+      list.innerHTML = rows.map(r => `
+        <div class="hist-item" onclick="loadReport(${r.id})">
+          <span class="hist-badge ${r.verdict === 'INVEST' ? 'badge-invest' : 'badge-pass'}">${r.verdict}</span>
+          <div class="hist-info">
+            <div class="name">${escHtml(r.company)}</div>
+            <div class="date">${fmtDate(r.created_at)}</div>
+          </div>
+          <div class="hist-score">${r.score}</div>
+        </div>`).join('');
+    } catch (e) { /* backend may not be up yet */ }
+  }
+
+  async function loadReport(id) {
+    try {
+      const res = await fetch(`${API_BASE}/api/history/${id}`);
+      const data = await res.json();
+      showReport(data.full_report);
+    } catch (e) { showError('Failed to load report.'); }
+  }
+
+  async function loadStats() {
+    try {
+      const res = await fetch(`${API_BASE}/api/stats`);
+      const s = await res.json();
+      document.getElementById('statTotal').textContent  = s.total;
+      document.getElementById('statInvest').textContent = s.invest;
+      document.getElementById('statPass').textContent   = s.pass;
+    } catch (e) { /* ignore */ }
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function setStatus(txt) {
+    document.getElementById('statusLabel').textContent = txt;
+  }
+
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function fmtDate(str) {
+    if (!str) return '';
+    const d = new Date(str + 'Z');
+    return d.toLocaleDateString('en-IN', { day:'numeric', month:'short' });
+  }
+</script>
+</body>
+</html>
